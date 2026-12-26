@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@800&display=swap">
+<meta name="claude:search" content="Jarvis is a voice assistant with a round blue spinning circle. Press the space bar or click, then speak or type a command in Slovene or English.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;background:radial-gradient(circle at 50% 35%,#0b2a5b,#020817 70%);color:#e6f2ff;font:17px "Segoe UI",system-ui,sans-serif;text-align:center}
+#core{position:relative;width:min(300px,75vw);aspect-ratio:1;border:0;background:none;cursor:pointer;color:#d8f6ff;font:300 28px "Segoe UI",system-ui,sans-serif;letter-spacing:.2em}
+#core i{position:absolute;inset:0;border-radius:50%;border:2px dashed #4fd8ff;animation:spin 20s linear infinite}
+#core i:nth-child(2){inset:9%;border:8px solid transparent;border-top-color:#4fd8ff;border-bottom-color:#4fd8ff;animation-duration:6s;animation-direction:reverse}
+#core i:nth-child(3){inset:22%;border:1px solid #4fd8ff;box-shadow:0 0 40px #4fd8ff,inset 0 0 40px #4fd8ff;animation:none}
+#core.listening i:nth-child(3){animation:pulse 1.4s ease-in-out infinite}
+#core.speaking i:nth-child(3){animation:pulse .4s ease-in-out infinite}
+#core:focus-visible{outline:2px solid #fff;border-radius:50%}
+#core span{position:relative}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{transform:scale(1.12)}}
+p{margin:0;max-width:34em;min-height:1.4em}
+form,#chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:min(520px,100%)}
+input,button.s{font:inherit;padding:9px 16px;border-radius:99px;border:1px solid #2b8cff;background:#1677ff1f;color:inherit;cursor:pointer}
+input{flex:1;min-width:0;cursor:text}
+small{opacity:.65}
+body{padding-left:150px}
+nav{position:fixed;left:0;top:0;bottom:0;width:134px;display:flex;flex-direction:column;gap:10px;padding:20px 10px;background:#04101f;border-right:1px solid #2b8cff66}
+#top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;width:min(640px,100%);font-family:monospace;text-align:left;font-size:20px}
+#clock{color:#7fd0ff;font-size:34px;text-align:right}
+#stats{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+#stats div{border:1px solid #2b8cff88;border-radius:8px;padding:8px 14px;background:#1677ff14}
+@media(max-width:600px){body{padding-left:24px}nav{position:static;width:auto;flex-direction:row;flex-wrap:wrap;border:0;background:none}}
+#core span{font:800 34px Orbitron,"Segoe UI",sans-serif;letter-spacing:.18em;color:#fff;text-shadow:0 0 8px #4fd8ff,0 0 22px #1677ff}
+</style>
+</head>
+<body>
+<nav><button class="s" data-c="hello">Home</button><button class="s" data-c="open spotify">Music</button><button class="s" data-c="open youtube">YouTube</button><button class="s" data-c="camera">Camera</button></nav>
+<div id="top"><div id="greet"></div><div id="clock"></div></div>
+<div id="stats"><div id="bat">Battery: n/a</div><div id="net"></div><div id="cpu"></div></div>
+<button id="core"><i></i><i></i><i></i><span>JARVIS</span></button>
+<p id="reply" aria-live="polite">Press the space bar or click the circle.</p>
+<p><small id="you"></small></p>
+<select id="voice" class="s" aria-label="Voice" style="background:#06183a;color:#e6f2ff;padding:8px;border-radius:8px;max-width:100%"></select>
+<button class="s" id="always">Always listening: off</button>
+<div id="chips"></div>
+<form id="f"><input id="q" aria-label="Command" placeholder="Or type a command"><button class="s">Send</button></form>
+<button class="s" id="lang">Language: English</button>
+<script>
+const $=id=>document.getElementById(id),core=$('core');
+let sl=false;
+const L=(a,b)=>sl?a:b;
+let quiet=false,vol=1,cam=null;
+const light=document.createElement('div');
+light.hidden=true;light.style.cssText='position:fixed;inset:0;background:#fff;z-index:9';
+light.onclick=()=>light.hidden=true;document.body.append(light);
+async function camera(){
+  if(cam){cam.srcObject.getTracks().forEach(x=>x.stop());cam.remove();cam=null;return say('Camera off.')}
+  try{const v=document.createElement('video');v.srcObject=await navigator.mediaDevices.getUserMedia({video:true});v.autoplay=true;v.style.width='min(360px,90vw)';document.body.append(v);cam=v;say('Camera on. Say camera again to turn it off.')}
+  catch(e){say('I cannot open the camera. Please check the permission.')}
+}
+function say(text){
+  $('reply').textContent=text;
+  speechSynthesis.cancel();
+  if(quiet)return;
+  const u=new SpeechSynthesisUtterance(text);
+  u.volume=vol;
+  u.lang=L('sl-SI','en-GB');
+  const all=speechSynthesis.getVoices(),v=(!sl&&all.find(v=>v.name.includes('UK English Male')))||all.find(v=>v.lang.startsWith(L('sl','en-GB')));
+  u.pitch=.85;
+  const pick=all.find(x=>x.name===$('voice').value);
+  if(!sl&&pick){u.voice=pick;u.lang=pick.lang;u.pitch=1}
+  if(v)u.voice=v; else if(sl)return;
+  u.onstart=()=>core.className='speaking';
+  u.onend=()=>core.className='';
+  speechSynthesis.speak(u);
+}
+function go(url,name){
+  say(window.open(url,'_blank')?L('Odpiram ','Opening ')+name:L('Brskalnik je blokiral okno. Dovoli pojavna okna.','Please allow pop-ups for this page.'));
+}
+function handle(raw){
+  const t=raw.toLowerCase().trim();
+  if(!t)return;
+  $('you').textContent=raw;
+  const has=r=>r.test(t);
+  const n=raw.trim().match(/^(?:note|write down|zapiši)\s+(.+)/i),f=t.match(/(?:find note|search notes?|najdi zapisek)\s+(.+)/);
+  if(n){location.href='obsidian://new?file=Jarvis&append=true&content='+encodeURIComponent('\n- '+n[1]);return say(L('Shranjujem zapisek.','Saving your note.'))}
+  if(f){location.href='obsidian://search?query='+encodeURIComponent(f[1]);return say(L('Iščem v zapiskih.','Searching your notes.'))}
+  const sp=t.match(/(?:spotify|play)\s*(.*)/);
+  if(/mask|tik ?tok/.test(t))return go('https://www.tiktok.com','TikTok');
+  if(sp){const q=sp[1].replace(/on spotify/,'').trim();return go('https://open.spotify.com'+(q?'/search/'+encodeURIComponent(q):''),'Spotify')}
+  if(/give me a break/.test(t)){say('Silent mode on.');quiet=true;return}
+  if(/unmute/.test(t)){quiet=false;vol=1;return say('I am back.')}
+  if(/bump it up|volume up/.test(t)){quiet=false;vol=Math.min(1,vol+.25);return say('My volume is up.')}
+  if(/volume down/.test(t)){vol=Math.max(.25,vol-.25);return say('My volume is down.')}
+  if(/seeing this|give me eyes|camera/.test(t))return camera();
+  if(/let there be light|flashlight/.test(t)){light.hidden=!light.hidden;return say(light.hidden?'Light off.':'Light on. Say it again or click to turn it off.')}
+  if(/clip that|screenshot/.test(t))return say('Press the Print Screen key to take a screenshot.');
+  if(/daddy|wake up/.test(t))return say('Welcome home, boss. All systems are online.');
+  const s=t.match(/(?:poišči|išči|search for|search) (.+)/);
+  const timer=t.match(/(?:časovnik|odštevalnik|timer)\D*(\d+)/);
+  if(s)go('https://www.google.com/search?safe=active&q='+encodeURIComponent(s[1]),L('iskanje','a search'));
+  else if(timer){const m=Math.min(+timer[1],600);say(L('Časovnik nastavljen, minute: ','Timer set, minutes: ')+m);setTimeout(()=>say(L('Čas je potekel!','Time is up!')),m*60000)}
+  else if(has(/youtube|jutub/))go('https://www.youtube.com','YouTube');
+  else if(has(/google/))go('https://www.google.com','Google');
+  else if(has(/vreme|weather/))go('https://www.google.com/search?q='+L('vreme','weather'),L('vreme','the weather'));
+  else if(has(/zemljevid|map/))go('https://maps.google.com',L('zemljevid','maps'));
+  else if(has(/živjo|zdravo|dober dan|hello|^hi\b/))say(L('Živjo! Kako ti lahko pomagam?','Hello. How may I help you?'));
+  else if(has(/ura|time/))say(L('Ura je ','It is ')+new Date().toLocaleTimeString(L('sl-SI','en-GB'),{hour:'2-digit',minute:'2-digit'}));
+  else if(has(/datum|kateri dan|date|what day/))say(L('Danes je ','Today is ')+new Date().toLocaleDateString(L('sl-SI','en-GB'),{weekday:'long',day:'numeric',month:'long'}));
+  else if(has(/šal|vic|joke/))say(L('Zakaj je šel računalnik k zdravniku? Ker je imel virus.','Why did the computer see a doctor? It had a virus.'));
+  else if(has(/kovanec|coin/))say(Math.random()<.5?L('Cifra','Tails'):L('Grb','Heads'));
+  else if(has(/kdo si|who are you/))say(L('Jaz sem Jarvis, tvoj pomočnik.','I am Jarvis, your assistant.'));
+  else go('https://www.google.com/search?safe=active&q='+encodeURIComponent(raw),L('iskanje','a search'));
+}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec,on=false,always=false;
+const label=()=>$('always').textContent='Always listening: '+(always?'on':'off');
+if(SR){
+  rec=new SR();
+  rec.onstart=()=>{on=true;core.className='listening';if(!always)$('reply').textContent=L('Poslušam…','Listening…')};
+  rec.onresult=e=>{
+    let x=e.results[0][0].transcript;
+    if(always){
+      if(speechSynthesis.speaking||!/jarvis|daddy/i.test(x))return;
+      x=x.replace(/^\s*(hey )?jarvis[,.\s]*/i,'');
+      if(!x)return say('Yes?');
+    }
+    handle(x);
+  };
+  rec.onerror=e=>{if(always&&(e.error==='no-speech'||e.error==='aborted'))return;if(e.error==='not-allowed'){always=false;label()}$('reply').textContent=L('Napaka mikrofona: ','Microphone error: ')+e.error};
+  rec.onend=()=>{on=false;if(always)setTimeout(()=>{if(always&&!on)try{rec.start()}catch(e){}},400);if(core.className==='listening'){core.className='';if(/…$/.test($('reply').textContent))$('reply').textContent=L('Nisem te slišal. Poskusi znova.','I did not hear you. Try again.')}};
+}
+function listen(){
+  if(!rec)return say(L('Ta brskalnik ne posluša. Uporabi Chrome ali tipkaj.','Use Chrome to talk, or type.'));
+  if(on)return rec.stop();
+  speechSynthesis.cancel();
+  rec.lang=L('sl-SI','en-US');
+  rec.start();
+}
+core.onclick=listen;
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target!==$('q')){e.preventDefault();if(!e.repeat)listen()}});
+document.addEventListener('keyup',e=>{if(e.code==='Space'&&e.target!==$('q'))e.preventDefault()});
+$('f').onsubmit=e=>{e.preventDefault();handle($('q').value);$('q').value=''};
+function chips(){
+  $('chips').replaceChildren(...L(['živjo','koliko je ura','kateri dan je','povej šalo','vrzi kovanec','časovnik 5','vreme','odpri youtube','poišči morske pse'],['hello','open spotify','jarvis mask','give me eyes','let there be light','wake up daddy\'s home','note buy milk','find note milk','what time is it','what day is it','tell me a joke','flip a coin','timer 5','weather','open youtube','search sharks']).map(c=>{const b=document.createElement('button');b.className='s';b.textContent=c;b.onclick=()=>handle(c);return b}));
+}
+$('lang').onclick=()=>{sl=!sl;$('lang').textContent=L('Jezik: slovenščina','Language: English');chips()};
+function tick(){
+  const d=new Date(),h=d.getHours();
+  $('greet').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+'.';
+  $('clock').textContent=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  $('net').textContent='Internet: '+(navigator.onLine?'online':'offline');
+}
+tick();setInterval(tick,1000);
+$('cpu').textContent='Processor cores: '+(navigator.hardwareConcurrency||'n/a');
+if(navigator.getBattery)navigator.getBattery().then(b=>{const u=()=>$('bat').textContent='Battery: '+Math.round(b.level*100)+'%';u();b.onlevelchange=u});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>handle(b.dataset.c));
+chips();
+$('always').onclick=()=>{always=!always;label();$('always').blur();if(!rec)return;if(always){if(!on)listen()}else rec.stop()};
+function voices(){
+  const list=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en'));
+  $('voice').replaceChildren(new Option('Default voice',''),...list.map(v=>new Option(v.name,v.name)));
+  try{$('voice').value=localStorage.voice||'';if($('voice').selectedIndex<0)$('voice').value=''}catch(e){}
+}
+voices();speechSynthesis.onvoiceschanged=voices;
+$('voice').onchange=()=>{try{localStorage.voice=$('voice').value}catch(e){}$('voice').blur();quiet=false;say('Hello. How do I sound now?')};
+</script>
+</body>
+</html>
